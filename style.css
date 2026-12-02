@@ -790,6 +790,18 @@ h2 {
   width: 4px;
   border-radius: 999px;
   background: var(--accent);
+  opacity: 0;
+  clip-path: var(--accent-reveal-start, inset(0 0 100% 0));
+}
+
+@keyframes revealHomeAccent {
+  from { opacity: 0; clip-path: var(--accent-reveal-start, inset(0 0 100% 0)); }
+  to { opacity: 1; clip-path: inset(0); }
+}
+
+.page-section.is-visible .home-copy::before {
+  animation: revealHomeAccent var(--reveal-duration) cubic-bezier(.22,1,.36,1) both;
+  animation-delay: calc(0.55s * var(--reveal-delay-scale));
 }
 
 .options p {
@@ -2427,6 +2439,7 @@ footer p {
 
   .home-copy::before {
     top: 0;
+    --accent-reveal-start: inset(0 50% 0 50%);
     right: auto;
     bottom: auto;
     left: 50%;
@@ -3011,6 +3024,11 @@ footer p {
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
+  }
+
+  .home-copy::before {
+    opacity: 1 !important;
+    clip-path: inset(0) !important;
   }
 
   *,
