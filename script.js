@@ -218,7 +218,7 @@ function setupProgressiveImageSkeletons() {
     }
 
     images.forEach(image => {
-      const loadPromise = image.complete
+      const loadPromise = image.complete && Boolean(image.getAttribute("src"))
         ? Promise.resolve()
         : new Promise(resolve => {
             image.addEventListener("load", resolve, { once: true });
@@ -242,10 +242,7 @@ function setupProgressiveImageSkeletons() {
     const carouselSlides = Array.from(media.querySelectorAll(".project-carousel-slide"));
 
     if (carouselSlides.length) {
-      const carouselImages = carouselSlides.flatMap(slide => {
-        return Array.from(slide.querySelectorAll(".project-img"));
-      });
-      trackImageGroup(media, carouselImages);
+      carouselSlides.forEach(slide => trackImageGroup(slide, Array.from(slide.querySelectorAll(".project-img"))));
       return;
     }
 
@@ -550,8 +547,25 @@ function runWhenVisible(elements, callback, options = {}) {
   targets.forEach(target => observer.observe(target));
 }
 
+function activateDeferredImages(container) {
+  container.querySelectorAll("img[data-src]").forEach(image => {
+    image.loading = "eager";
+    image.src = image.dataset.src;
+    delete image.dataset.src;
+  });
+}
+
+function setupDeferredProjectImages() {
+  runWhenVisible(document.querySelectorAll(".project-media:not([data-project-carousel])"), activateDeferredImages, {
+    rootMargin: "400px 0px", threshold: 0
+  });
+}
+
 function setupProjectCarousels() {
-  document.querySelectorAll("[data-project-carousel]").forEach((carousel, carouselIndex) => {
+  const carousels = Array.from(document.querySelectorAll("[data-project-carousel]"));
+  runWhenVisible(carousels, carousel => {
+    const carouselIndex = carousels.indexOf(carousel);
+    activateDeferredImages(carousel);
     const viewport = carousel.querySelector(".project-carousel-viewport");
     const track = carousel.querySelector(".project-carousel-track");
     const slides = Array.from(carousel.querySelectorAll("[data-carousel-slide]"));
@@ -575,6 +589,7 @@ function setupProjectCarousels() {
     let isHovered = false;
     let isFocusWithin = false;
     let isCarouselReady = false;
+    let carouselVisible = false;
     let trackIndex = 1;
     let isTransitioning = false;
     let pendingSelection = null;
@@ -737,7 +752,7 @@ function setupProjectCarousels() {
 
     function startAutoplay() {
       stopAutoplay();
-      if (!isCarouselReady || isHovered || isFocusWithin || document.hidden || reducedMotionQuery.matches) return;
+      if (!isCarouselReady || !carouselVisible || isHovered || isFocusWithin || document.hidden || reducedMotionQuery.matches) return;
 
       autoplayTimer = window.setInterval(() => {
         showSlide(currentIndex + 1, false, 1);
@@ -746,11 +761,11 @@ function setupProjectCarousels() {
 
     function resumeAutoplayAfterDelay() {
       stopAutoplay();
-      if (!isCarouselReady || isHovered || isFocusWithin || document.hidden || reducedMotionQuery.matches) return;
+      if (!isCarouselReady || !carouselVisible || isHovered || isFocusWithin || document.hidden || reducedMotionQuery.matches) return;
 
       resumeTimer = window.setTimeout(() => {
         resumeTimer = null;
-        if (!isCarouselReady || isHovered || isFocusWithin || document.hidden || reducedMotionQuery.matches) return;
+        if (!isCarouselReady || !carouselVisible || isHovered || isFocusWithin || document.hidden || reducedMotionQuery.matches) return;
         showSlide(currentIndex + 1, false, 1);
         startAutoplay();
       }, resumeDelay);
@@ -826,12 +841,18 @@ function setupProjectCarousels() {
 
     document.addEventListener("visibilitychange", startAutoplay);
     reducedMotionQuery.addEventListener("change", startAutoplay);
+    if ("IntersectionObserver" in window) {
+      new IntersectionObserver(entries => {
+        carouselVisible = entries.some(entry => entry.isIntersecting);
+        startAutoplay();
+      }).observe(carousel);
+    } else carouselVisible = true;
 
     setTrackPosition(1, true);
     showSlide(0, false);
 
-    const carouselImages = slides.flatMap(slide => Array.from(slide.querySelectorAll(".project-img")));
-    carouselImages.forEach(image => { image.loading = "eager"; });
+    // Enable controls as soon as the first slide is ready, not after every screenshot.
+    const carouselImages = Array.from(slides[0].querySelectorAll(".project-img"));
 
     Promise.all(carouselImages.map(image => {
       const loadPromise = image.complete
@@ -849,11 +870,12 @@ function setupProjectCarousels() {
       carousel.classList.add("is-ready");
       startAutoplay();
     });
-  });
+  }, { rootMargin: "400px 0px", threshold: 0 });
 }
 
 function setupDoodleReveal() {
-  document.querySelectorAll(".doodle-reveal").forEach(surface => {
+  runWhenVisible(document.querySelectorAll(".doodle-reveal"), surface => {
+    activateDeferredImages(surface);
     const baseImage = surface.querySelector(".project-img:not(.project-original-img)");
     const overlay = surface.querySelector(".project-original-img");
     if (!overlay) return;
@@ -2238,7 +2260,7 @@ function setupProjectLightbox() {
     const hasMultipleImages = lightboxImages.length > 1;
     const imageLabel = image.dataset.lightboxLabel?.trim();
 
-    lightboxImage.src = image.currentSrc || image.src;
+    lightboxImage.src = image.currentSrc || image.getAttribute("src") || image.dataset.src;
     lightboxImage.alt = image.dataset.lightboxAlt || image.alt || "Expanded project image";
     previousButton.hidden = !hasMultipleImages;
     nextButton.hidden = !hasMultipleImages;
@@ -2515,6 +2537,7 @@ document.addEventListener("DOMContentLoaded", () => {
     revealSection(el);
   });
 
+  setupDeferredProjectImages();
   setupProjectCarousels();
   setupDoodleReveal();
   setupInkSketchReveals();
@@ -2647,3 +2670,4 @@ document.addEventListener('DOMContentLoaded', () => {
     }, { threshold: 0.8 });
   });
 });
+
